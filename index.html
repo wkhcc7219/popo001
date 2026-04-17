@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<!--
+Created using JS Bin
+http://jsbin.com
+
+Copyright (c) 2026 by anonymous (http://jsbin.com/luqayafigi/1/edit)
+
+Released under the MIT license: http://jsbin.mit-license.org
+-->
+<meta name="robots" content="noindex">
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>科技感碼表計時器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+        body {
+            background-color: #0f172a;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: #f8fafc;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .stopwatch-card {
+            background: #1e293b;
+            border: 2px solid #334155;
+            border-radius: 40px;
+            padding: 40px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+
+        .display-circle {
+            width: 280px;
+            height: 280px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #1e293b 0%, #0f172a 100%);
+            border: 8px solid #334155;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0 auto 40px auto;
+            position: relative;
+            transition: border-color 0.3s ease;
+        }
+
+        .display-circle.active {
+            border-color: #38bdf8;
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
+        }
+
+        .time-text {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 3.5rem;
+            font-weight: 700;
+            color: #f8fafc;
+            letter-spacing: -2px;
+        }
+
+        .milliseconds {
+            font-size: 1.5rem;
+            color: #94a3b8;
+            margin-left: 4px;
+        }
+
+        .btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 16px;
+            font-weight: 600;
+            padding: 12px 24px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-size: 0.875rem;
+            flex: 1;
+        }
+
+        .btn-primary {
+            background-color: #334155;
+            color: #f8fafc;
+            border: 1px solid #475569;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background-color: #475569;
+            transform: translateY(-2px);
+        }
+
+        .btn-start {
+            background-color: #0369a1;
+            border-color: #075985;
+        }
+
+        .btn-start:hover {
+            background-color: #075985;
+        }
+
+        .btn-pause {
+            background-color: #b91c1c;
+            border-color: #991b1b;
+        }
+
+        .btn-pause:hover {
+            background-color: #991b1b;
+        }
+
+        .btn-continue {
+            background-color: #15803d;
+            border-color: #166534;
+        }
+
+        .btn-continue:hover {
+            background-color: #166534;
+        }
+
+        .btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            justify-content: space-between;
+        }
+
+        /* 脈動動畫 */
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.02); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .active .time-text {
+            animation: none;
+        }
+
+        .paused .time-text {
+            animation: pulse 2s infinite ease-in-out;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="stopwatch-card">
+        <!-- 動態顯示時間區域 -->
+        <div id="displayCircle" class="display-circle">
+            <div class="time-text">
+                <span id="mainTime">00:00</span><span class="milliseconds" id="msTime">.00</span>
+            </div>
+        </div>
+
+        <!-- 按鈕控制區域 -->
+        <div class="controls">
+            <!-- 開始 / 暫停 / 繼續按鈕 (動態切換) -->
+            <button id="mainBtn" class="btn btn-primary btn-start">開始</button>
+            
+            <!-- 重置按鈕 -->
+            <button id="resetBtn" class="btn btn-primary" disabled>重設</button>
+        </div>
+    </div>
+
+    <script>
+        let startTime;
+        let elapsedTime = 0;
+        let timerInterval;
+        let state = 'IDLE'; // IDLE, RUNNING, PAUSED
+
+        const mainTimeDisplay = document.getElementById('mainTime');
+        const msTimeDisplay = document.getElementById('msTime');
+        const displayCircle = document.getElementById('displayCircle');
+        const mainBtn = document.getElementById('mainBtn');
+        const resetBtn = document.getElementById('resetBtn');
+
+        function formatTime(time) {
+            let diffInHrs = time / 3600000;
+            let hh = Math.floor(diffInHrs);
+
+            let diffInMin = (diffInHrs - hh) * 60;
+            let mm = Math.floor(diffInMin);
+
+            let diffInSec = (diffInMin - mm) * 60;
+            let ss = Math.floor(diffInSec);
+
+            let diffInMs = (diffInSec - ss) * 100;
+            let ms = Math.floor(diffInMs);
+
+            let formattedMM = mm.toString().padStart(2, "0");
+            let formattedSS = ss.toString().padStart(2, "0");
+            let formattedMS = ms.toString().padStart(2, "0");
+
+            return {
+                main: `${formattedMM}:${formattedSS}`,
+                ms: `.${formattedMS}`
+            };
+        }
+
+        function print(txt) {
+            mainTimeDisplay.innerHTML = txt.main;
+            msTimeDisplay.innerHTML = txt.ms;
+        }
+
+        function start() {
+            startTime = Date.now() - elapsedTime;
+            timerInterval = setInterval(function printTime() {
+                elapsedTime = Date.now() - startTime;
+                print(formatTime(elapsedTime));
+            }, 10);
+            
+            state = 'RUNNING';
+            updateUI();
+        }
+
+        function pause() {
+            clearInterval(timerInterval);
+            state = 'PAUSED';
+            updateUI();
+        }
+
+        function reset() {
+            clearInterval(timerInterval);
+            elapsedTime = 0;
+            print({ main: "00:00", ms: ".00" });
+            state = 'IDLE';
+            updateUI();
+        }
+
+        function updateUI() {
+            // 清除所有狀態 class
+            displayCircle.classList.remove('active', 'paused');
+            mainBtn.classList.remove('btn-start', 'btn-pause', 'btn-continue');
+
+            switch (state) {
+                case 'IDLE':
+                    mainBtn.innerText = "開始";
+                    mainBtn.classList.add('btn-start');
+                    resetBtn.disabled = true;
+                    break;
+                
+                case 'RUNNING':
+                    displayCircle.classList.add('active');
+                    mainBtn.innerText = "暫停";
+                    mainBtn.classList.add('btn-pause');
+                    resetBtn.disabled = false;
+                    break;
+                
+                case 'PAUSED':
+                    displayCircle.classList.add('paused');
+                    mainBtn.innerText = "繼續";
+                    mainBtn.classList.add('btn-continue');
+                    resetBtn.disabled = false;
+                    break;
+            }
+        }
+
+        mainBtn.addEventListener('click', () => {
+            if (state === 'IDLE' || state === 'PAUSED') {
+                start();
+            } else if (state === 'RUNNING') {
+                pause();
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            reset();
+        });
+
+        // 初始化介面
+        updateUI();
+    </script>
+</body>
+</html>
